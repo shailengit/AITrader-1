@@ -102,11 +102,14 @@ class HarnessWatcher:
         # Bridge: when the threading stop fires, set the asyncio stop too.
         def bridge():
             self._stop.wait()
-            loop = asyncio.new_event_loop()
             try:
-                loop.run_until_complete(stop_async.set())
-            finally:
-                loop.close()
+                loop = asyncio.new_event_loop()
+                try:
+                    loop.run_until_complete(stop_async.set())
+                finally:
+                    loop.close()
+            except Exception:
+                pass
         threading.Thread(target=bridge, daemon=True).start()
 
         async for changes in awatch(self.strategies_dir, stop_event=stop_async):
