@@ -130,18 +130,18 @@ export default function Builder() {
   } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
 
-  // Phase 2: load the file when the gallery hands us a strategy.
-  // We re-use the existing /api/strategy-lab/strategy-classes endpoint
-  // (already used elsewhere in this component for the saved-strategies
-  // list) to resolve the stem to its file path, then fetch the .py source.
+  // Phase 2 (updated for Phase 3): load the file when the gallery hands us a strategy.
+  // We use the harness verdicts endpoint to resolve the stem to its file path,
+  // then fetch the .py source. The verdict path is repo-relative (e.g.
+  // "backend/app/services/strategies/foo.py"), which we use as the fetch URL.
   useEffect(() => {
     if (!galleryStrategy) return;
-    fetch("/api/strategy-lab/strategy-classes")
+    fetch("/api/harness/verdicts")
       .then((r) => (r.ok ? r.json() : []))
-      .then((rows: { name: string; path: string }[]) => {
-        const row = rows.find((rr) => rr.name === galleryStrategy);
+      .then((rows: { path: string }[]) => {
+        const row = rows.find((rr) => rr.path.endsWith(`/${galleryStrategy}.py`));
         if (!row) return null;
-        return fetch(row.path).then((r2) => (r2.ok ? r2.text() : ""));
+        return fetch(`/${row.path}`).then((r2) => (r2.ok ? r2.text() : ""));
       })
       .then((src) => {
         if (src) setCode(src);
