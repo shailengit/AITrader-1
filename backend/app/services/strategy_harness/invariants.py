@@ -77,7 +77,11 @@ def _find_module_constants(tree: ast.Module) -> dict[str, object]:
 
 
 def holding_score_dynamic(source: str) -> bool:
-    """A holding_score() that returns a constant disables rotation.
+    """A score_holding() (or holding_score()) that returns a constant disables rotation.
+
+    Per the actual Strategy contract in app/services/strategy_base.py, the
+    canonical method is `score_holding`. The legacy learnings doc called
+    it `holding_score` — we accept both.
 
     True if the function exists AND its body is not a bare `return <literal>`.
     """
@@ -88,7 +92,7 @@ def holding_score_dynamic(source: str) -> bool:
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef):
             continue
-        if node.name != "holding_score":
+        if node.name not in ("score_holding", "holding_score"):
             continue
         # If body is exactly `return <constant>`, it's static.
         body = node.body

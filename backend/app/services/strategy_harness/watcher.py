@@ -42,6 +42,7 @@ class HarnessWatcher:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._stop_async: Optional[asyncio.Event] = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._last_event_at: Optional[datetime] = None
         self._files_watched: int = 0
         self._lock = threading.Lock()
@@ -90,27 +91,35 @@ class HarnessWatcher:
 
     def _run_forever(self) -> None:
         loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        self._loop = loop
         try:
             loop.run_until_complete(self._awatch())
         finally:
+            self._loop = None
             loop.close()
 
     async def _awatch(self) -> None:
         stop_async = asyncio.Event()
         self._stop_async = stop_async
 
-        # Bridge: when the threading stop fires, set the asyncio stop too.
+        # Bridge: when the threading stop fires, signal the asyncio loop.
         def bridge():
             self._stop.wait()
-            try:
-                loop = asyncio.new_event_loop()
+            loop = self._loop
+            if loop is not None:
                 try:
-                    loop.run_until_complete(stop_async.set())
-                finally:
-                    loop.close()
-            except Exception:
-                pass
+                    loop.call_soon_threadsafe(stop_async.set)
+                except Exception:
+                    pass
         threading.Thread(target=bridge, daemon=True).start()
+
+        # Initial scan: process all existing .py files on startup so the
+        # gallery isn't empty when the watcher boots.
+        for existing in sorted(self.strategies_dir.glob("*.py")):
+            if existing.name.startswith("_"):
+                continue
+            self._handle_one(existing)
 
         async for changes in awatch(self.strategies_dir, stop_event=stop_async):
             for change_type, path_str in changes:
