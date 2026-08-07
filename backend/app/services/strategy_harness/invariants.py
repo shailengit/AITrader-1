@@ -34,7 +34,14 @@ def _strip_docstrings(tree: ast.AST) -> ast.AST:
 
 
 def _find_module_constants(tree: ast.Module) -> dict[str, object]:
-    """Return module-level constants assigned to literal values."""
+    """Return module-level constants assigned to literal values.
+
+    Also looks inside the `get_rotation_config()` method's return value
+    for keyword arguments matching TAKE_PROFIT / TIME_STOP_DAYS / MIN_HOLD_DAYS.
+    Real strategies in this repo put those values in `RotationConfig(...)`
+    inside the method, not as module-level constants — we still want to
+    catch them.
+    """
     constants: dict[str, object] = {}
     for stmt in tree.body:
         if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
@@ -43,6 +50,29 @@ def _find_module_constants(tree: ast.Module) -> dict[str, object]:
                 v = stmt.value
                 if isinstance(v, ast.Constant):
                     constants[tgt.id] = v.value
+        elif isinstance(stmt, ast.ClassDef):
+            for item in stmt.body:
+                if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if item.name != "get_rotation_config":
+                    continue
+                # Look inside the function body for a `return RotationConfig(...)`
+                for sub in ast.walk(item):
+                    if not isinstance(sub, ast.Return):
+                        continue
+                    call = sub.value
+                    if not isinstance(call, ast.Call):
+                        continue
+                    for kw in call.keywords:
+                        if kw.arg in ("take_profit", "TAKE_PROFIT"):
+                            if isinstance(kw.value, ast.Constant):
+                                constants["TAKE_PROFIT"] = kw.value.value
+                        elif kw.arg in ("time_stop_days", "TIME_STOP_DAYS"):
+                            if isinstance(kw.value, ast.Constant):
+                                constants["TIME_STOP_DAYS"] = kw.value.value
+                        elif kw.arg in ("min_hold_days", "MIN_HOLD_DAYS"):
+                            if isinstance(kw.value, ast.Constant):
+                                constants["MIN_HOLD_DAYS"] = kw.value.value
     return constants
 
 
