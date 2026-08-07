@@ -13,7 +13,7 @@ import Markov from './pages/Markov'
 import MarkovChartView from './pages/Markov/MarkovChartView'
 import CoachIndex from './pages/Coach'
 import CoachTrades from './pages/Coach/trades'
-import StrategyLabPage from './pages/StrategyLab'
+import StrategyLabRedirect from './pages/StrategyLab/Redirect'
 import TerminalPage from './pages/Terminal'
 import Hypotheses from './pages/Hypotheses'
 
@@ -83,7 +83,7 @@ function App() {
             } />
             <Route path="strategy-lab" element={
               <ErrorBoundary>
-                <StrategyLabPage />
+                <StrategyLabRedirect />
               </ErrorBoundary>
             } />
             <Route path="terminal" element={
