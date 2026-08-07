@@ -93,6 +93,13 @@ export default function Builder() {
   const loadSlug = searchParams.get('load');
   const fromScreenerTickers = searchParams.get("tickers");
   const fromScreenerDate = searchParams.get("from_date");
+  // Phase 2: pre-select from gallery (?strategy=<stem>&mode=<simple|wfo|true_wfo>)
+  const galleryStrategy = searchParams.get("strategy");
+  const galleryMode = searchParams.get("mode") as
+    | "simple"
+    | "wfo"
+    | "true_wfo"
+    | null;
   const importedTickers = fromScreenerTickers
     ? fromScreenerTickers.split(',').map(t => t.trim()).filter(Boolean)
     : [];
@@ -124,6 +131,29 @@ export default function Builder() {
     onConfirm: () => void;
   } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
+
+  // Phase 2: load the file when the gallery hands us a strategy.
+  // We re-use the existing /api/strategy-lab/strategy-classes endpoint
+  // (already used elsewhere in this component for the saved-strategies
+  // list) to resolve the stem to its file path, then fetch the .py source.
+  useEffect(() => {
+    if (!galleryStrategy) return;
+    fetch("/api/strategy-lab/strategy-classes")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows: { name: string; path: string }[]) => {
+        const row = rows.find((rr) => rr.name === galleryStrategy);
+        if (!row) return null;
+        return fetch(row.path).then((r2) => (r2.ok ? r2.text() : ""));
+      })
+      .then((src) => {
+        if (src) setCode(src);
+        if (galleryMode) {
+          setOptConfig({ ...optConfig, mode: galleryMode });
+        }
+      })
+      .catch(() => { /* ignore — gallery navigation still works */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryStrategy]);
 
   // Regime chart overlay toggle. The Builder itself renders no chart (the
   // strategy chart lives on /quantgen/dashboard), so when enabled this
