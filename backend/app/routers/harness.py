@@ -16,7 +16,7 @@ from app.services.strategy_harness.verifier import Verdict, verify_file
 from app.services.strategy_harness.watcher import start_watcher
 
 
-router = APIRouter(prefix="/api/harness", tags=["Strategy Harness"])
+router = APIRouter(prefix="/harness", tags=["Strategy Harness"])
 
 
 # ── Helpers ────────────────────────────────────────────────────────────

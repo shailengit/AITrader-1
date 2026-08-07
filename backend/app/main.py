@@ -94,10 +94,22 @@ async def startup_event():
     else:
         logger.warning("Database connection failed - some features will use fallback data")
 
+    # Start the strategy harness watcher (background thread).
+    try:
+        from pathlib import Path
+        from app.services.strategy_harness.store import VerdictStore
+        from app.services.strategy_harness.watcher import start_watcher
+        strategies_dir = Path(__file__).resolve().parent / "services" / "strategies"
+        db_path = Path(__file__).resolve().parent / "logs" / "strategy_harness.sqlite"
+        start_watcher(str(strategies_dir), VerdictStore(str(db_path)))
+        logger.info("Strategy harness watcher started on %s", strategies_dir)
+    except Exception as e:
+        logger.exception("Failed to start strategy harness watcher: %s", e)
+
 
 # Import routers
 from app.routers import sectors, screener, quantgen, health, earnings, markov, coach, strategy_lab, terminal
-from app.routers import hypotheses, coach_strategy, alpaca
+from app.routers import hypotheses, coach_strategy, alpaca, harness as harness_router
 
 # Include routers
 app.include_router(health.router, prefix="/api", tags=["Health"])
@@ -112,6 +124,7 @@ app.include_router(strategy_lab.router, prefix="/api", tags=["AI Strategy Builde
 app.include_router(terminal.router, prefix="/api", tags=["Terminal"])
 app.include_router(hypotheses.router, prefix="/api", tags=["Hypotheses"])
 app.include_router(alpaca.router, prefix="/api", tags=["Alpaca"])
+app.include_router(harness_router.router, prefix="/api", tags=["Strategy Harness"])
 
 
 # Root endpoint
