@@ -11,15 +11,14 @@ import {
   FilePlus,
   ChevronDown,
   ChevronRight,
-  Sparkles,
-  AlertCircle,
+    AlertCircle,
   Lightbulb,
   FileCode,
   Box,
 } from "lucide-react";
 import { OptimizationConfig } from "@/components/quantgen";
 import { IndicatorBrowser } from '@/components/quantgen/IndicatorBrowser';
-import { TerminalRedirectBanner } from '../../components/shared/TerminalRedirectBanner';
+// import { TerminalRedirectBanner } from '../../components/shared/TerminalRedirectBanner';  // removed in Phase 3
 import { SectorRegime, fetchRegimes, summarizeRegimes } from "../../lib/regime";
 
 import { useTheme } from "../../context/ThemeContext";
@@ -113,7 +112,6 @@ export default function Builder() {
   const [currentFilename, setCurrentFilename] = useState<string | null>(null);
   const isFirstLoad = useRef(true);
   const editorRef = useRef<any>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [strategies, setStrategies] = useState<string[]>([]);
   const [runMode, setRunMode] = useState<"backtest" | "optimize">("backtest");
@@ -726,64 +724,6 @@ export default function Builder() {
     }
   };
 
-  const handleGenerate = async () => {
-    if (!strategyPrompt.trim()) return;
-    setIsGenerating(true);
-    setStructuredError(null);
-    try {
-      const res = await fetch(`${API_URL}/generate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt: strategyPrompt,
-          tickers: tickers.split(",").map((t) => t.trim()),
-          start_date: optConfig.wfo.start_date,
-          end_date: optConfig.wfo.end_date,
-        }),
-      });
-      const data = await res.json();
-      if (data.success && data.data?.code) {
-        let generatedCode = replaceDatesInCode(data.data.code, optConfig.wfo.start_date, optConfig.wfo.end_date);
-        generatedCode = replaceTickerInCode(generatedCode, tickers.split(",")[0].trim());
-        setCode(generatedCode);
-        const attempts = data.data?.fix_attempts || 0;
-        const lessons = data.data?.lessons_applied || [];
-        let msg = data.data.output || "Strategy generated successfully!";
-        if (attempts > 0) {
-          msg = `✅ Strategy generated and auto-fixed after ${attempts} attempt(s).`;
-          if (lessons.length > 0) {
-            msg += `\nApplied lesson: ${lessons.join(", ")}`;
-          }
-          msg += `\n\n${data.data.output || ""}`;
-        }
-        setOutput(msg);
-      } else {
-        // Parse structured error details if available
-        const details = data.error?.details;
-        if (details && typeof details === "object") {
-          setStructuredError({
-            type: details.type || "UNKNOWN",
-            category: details.category || "execution",
-            message: details.message || data.error?.message || "Unknown error",
-            line: details.line,
-            line_content: details.line_content,
-            traceback: details.traceback,
-            stdout: details.stdout,
-            suggestion: details.suggestion,
-            related_lesson: details.related_lesson,
-            fix_attempts: data.data?.fix_attempts,
-          });
-        }
-        setOutput(
-          `GENERATION FAILED\n\nError: ${data.error?.message || data.error || "Unknown error"}\n\nPartial Output:\n${data.data?.output || ""}`,
-        );
-      }
-    } catch (e: any) {
-      setOutput(`API Error: ${e.message}`);
-    } finally {
-      setIsGenerating(false);
-    }
-  };
 
   const handleRun = async () => {
     if (!code) return;
@@ -993,43 +933,6 @@ export default function Builder() {
           overflow: "hidden",
         }}
       >
-        {/* Input Bar — compact horizontal layout */}
-        <div
-          style={{
-            padding: "16px 20px",
-            borderRadius: "14px",
-            backgroundColor: "var(--surface)",
-            border: "1px solid var(--border)",
-            flexShrink: 0,
-          }}
-        >
-          <label
-            style={{
-              display: "block",
-              fontSize: "12px",
-              fontWeight: 600,
-              letterSpacing: "0.15em",
-              textTransform: "uppercase",
-              color: "var(--subtle)",
-              marginBottom: "8px",
-            }}
-          >
-            Strategy Description
-          </label>
-          <textarea
-            value={strategyPrompt}
-            onChange={(e) => setStrategyPrompt(e.target.value)}
-            placeholder="e.g. Buy when RSI < 30 and SMA crossover occurs..."
-            rows={2}
-            className="w-full border rounded-lg p-2.5 text-sm focus:border-emerald-500 focus:outline-none resize-none"
-            style={{
-              backgroundColor: "var(--canvas)",
-              borderColor: "var(--border)",
-              color: "var(--foreground)",
-            }}
-          />
-        </div>
-
         {/* Main Workspace */}
         <div
           className="flex-1 grid"
@@ -1278,39 +1181,6 @@ export default function Builder() {
                   />
                 </div>
               </div>
-
-              <button
-                onClick={handleGenerate}
-                disabled={isGenerating || !strategyPrompt.trim()}
-                style={{
-                  padding: "10px 20px",
-                  borderRadius: "8px",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  border: "none",
-                  cursor:
-                    !strategyPrompt.trim() || isGenerating
-                      ? "not-allowed"
-                      : "pointer",
-                  backgroundColor: isGenerating
-                    ? "var(--surface-overlay)"
-                    : "var(--accent)",
-                  color: isGenerating ? "var(--muted)" : "#000000",
-                  opacity: !strategyPrompt.trim() ? 0.4 : 1,
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                }}
-              >
-                {isGenerating ? (
-                  <Activity size={18} className="animate-spin" />
-                ) : (
-                  <Sparkles size={18} />
-                )}
-                Generate Strategy
-              </button>
             </div>
             {/* Code Editor */}
             <div
@@ -1462,9 +1332,7 @@ export default function Builder() {
               </div>
             </div>
 
-            {/* Terminal Redirect Banner */}
-            <TerminalRedirectBanner />
-          </div>
+            </div>
 
           {/* Right Panel */}
           <div
