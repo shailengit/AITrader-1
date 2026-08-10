@@ -397,7 +397,7 @@ class StrategyBacktestAdapter:
                         total_score = sum(c["score"] for c in new_entries if c["score"] > 0)
 
                     if total_score > 0:
-                        for c in new_entries:
+                        for rank, c in enumerate(new_entries, start=1):
                             price = c["price"] if c["price"] > 0 else get_price(c["ticker"], current_date)
                             if price <= 0:
                                 continue
@@ -432,6 +432,10 @@ class StrategyBacktestAdapter:
                                 "entry_price": round(price, 2), "exit_price": 0,
                                 "return_pct": 0.0, "holding_days": 0,
                                 "exit_reason": "New Entry", "pnl_dollars": 0.0,
+                                "entry_reason": (
+                                    f"rank {rank}/{len(new_entries)} "
+                                    f"(score {round(c['score'], 2)})"
+                                ),
                             })
 
             # ── 3f. Track daily equity ──────────────────────────────────
