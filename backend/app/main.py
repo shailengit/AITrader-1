@@ -110,6 +110,7 @@ async def startup_event():
 # Import routers
 from app.routers import sectors, screener, quantgen, health, earnings, markov, coach, strategy_lab, terminal
 from app.routers import hypotheses, coach_strategy, alpaca, harness as harness_router
+from app.routers import batch
 
 # Include routers
 app.include_router(health.router, prefix="/api", tags=["Health"])
@@ -125,6 +126,7 @@ app.include_router(terminal.router, prefix="/api", tags=["Terminal"])
 app.include_router(hypotheses.router, prefix="/api", tags=["Hypotheses"])
 app.include_router(alpaca.router, prefix="/api", tags=["Alpaca"])
 app.include_router(harness_router.router, prefix="/api", tags=["Strategy Harness"])
+app.include_router(batch.router, prefix="/api", tags=["Batch Backtest"])
 
 
 # Root endpoint
