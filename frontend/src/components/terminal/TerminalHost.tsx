@@ -7,11 +7,7 @@ import { FloatingPanel, type PanelState } from "./FloatingPanel";
 import { TerminalHypothesisBanner } from "../shared/TerminalHypothesisBanner";
 import { useTheme } from "../../context/ThemeContext";
 import {
-  TrendingUp,
   Sparkles,
-  Calendar,
-  Code,
-  Gauge,
   BookOpen,
   FlaskConical,
   LayoutDashboard,
@@ -19,13 +15,9 @@ import {
 
 const NAV_ITEMS = [
   { label: "Home", icon: LayoutDashboard, path: "/" },
-  { label: "Sectors", icon: TrendingUp, path: "/sectors" },
-  { label: "Screener", icon: Sparkles, path: "/screener" },
-  { label: "Earnings", icon: Calendar, path: "/earnings" },
-  { label: "QuantGen", icon: Code, path: "/quantgen" },
-  { label: "Markov", icon: Gauge, path: "/markov" },
-  { label: "Coach", icon: BookOpen, path: "/coach" },
   { label: "Strategy Lab", icon: FlaskConical, path: "/strategy-lab" },
+  { label: "Coach", icon: BookOpen, path: "/coach" },
+  { label: "Screener", icon: Sparkles, path: "/screener" },
 ] as const;
 
 const WS_BASE = (() => {

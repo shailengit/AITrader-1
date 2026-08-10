@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import QueryProvider from './components/QueryProvider'
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/layout/Layout'
-import Welcome from './pages/Welcome'
 import CommandCenter from './pages/CommandCenter'
 import SectorRotation from './pages/SectorRotation'
 import ScreenerBuilder from './pages/app/ScreenerBuilder'
@@ -26,11 +25,6 @@ function App() {
             <Route path="/" element={
               <ErrorBoundary>
                 <CommandCenter />
-              </ErrorBoundary>
-            } />
-            <Route path="welcome" element={
-              <ErrorBoundary>
-                <Welcome />
               </ErrorBoundary>
             } />
             <Route path="sectors" element={
