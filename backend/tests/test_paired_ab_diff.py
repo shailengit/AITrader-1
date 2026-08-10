@@ -35,3 +35,14 @@ def test_render_json_shape():
     j = render_json(deltas, verdict(deltas))
     assert j["verdict"] in ("IMPROVED", "NO_IMPROVEMENT")
     assert "mean_delta" in j
+
+
+def test_compute_deltas_skips_error_windows():
+    # A run whose summary is None (error window) is paired but must be skipped.
+    C = [{"start_date": "2020-01-15", "summary": None},
+         {"start_date": "2021-06-01", "summary": {"total_return": 5.0}}]
+    D = [{"start_date": "2020-01-15", "summary": {"total_return": 14.0}},
+         {"start_date": "2021-06-01", "summary": {"total_return": 3.0}}]
+    deltas = compute_deltas(pair_by_start_date(C, D))
+    assert len(deltas) == 1  # only the healthy window survives
+    assert deltas[0]["start_date"] == "2021-06-01"

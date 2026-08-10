@@ -1,7 +1,7 @@
 """Compare two batches (identical start dates) to judge a params change."""
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 _METRICS = ("total_return", "sharpe", "max_drawdown", "win_rate", "profit_factor")
 
@@ -16,14 +16,18 @@ def pair_by_start_date(runs_a: List[Dict], runs_b: List[Dict]) -> List[Tuple[Dic
     return pairs
 
 
-def _num(summary: Dict, key: str) -> float:
-    v = summary.get(key)
+def _num(summary: Optional[Dict], key: str) -> float:
+    v = summary.get(key) if summary else None
     return float(v) if isinstance(v, (int, float)) else 0.0
 
 
 def compute_deltas(pairs: List[Tuple[Dict, Dict]]) -> List[Dict]:
     out = []
     for ra, rb in pairs:
+        # Skip windows where either run errored (summary is None) — pairing a
+        # failed window against 0 would fake a delta.
+        if ra.get("summary") is None or rb.get("summary") is None:
+            continue
         row = {"start_date": ra["start_date"]}
         for m in _METRICS:
             before = _num(ra["summary"], m)
