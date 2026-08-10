@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Union
 
 from app.services.date_manifest import generate_manifest, save_manifest
 from app.services.parameterized_strategy import ParameterizedStrategy
+from app.services.run_viewer_generator import generate_run_viewer
 from app.services.strategy_backtest_adapter import StrategyBacktestAdapter
 from app.services.strategy_base import Strategy
 
@@ -73,4 +74,23 @@ def run_batch(
     (out / "performance-ledger.json").write_text(
         json.dumps(ledger, indent=2), encoding="utf-8")
 
-    return {"runs": runs, "manifest": manifest, "out_dir": str(out)}
+    # Generate the interactive run-viewer HTML report (metrics + full trade ledger).
+    experiments = [
+        {
+            "key": r["start_date"],
+            "status": "completed" if r["status"] == "ok" else "error",
+            "start_date": r["start_date"],
+            "end_date": r["end_date"],
+            "kpis": r["summary"] or {},
+            "trades": r["trades"],
+            "daily_equity": r["daily_equity"],
+        }
+        for r in runs
+    ]
+    report_path = generate_run_viewer(
+        experiments,
+        strategy_name=strategy.get_name(),
+        strategy_params=_json_safe(params),
+    )
+
+    return {"runs": runs, "manifest": manifest, "out_dir": str(out), "report_path": report_path}

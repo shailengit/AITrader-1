@@ -33,6 +33,7 @@ export interface BatchRunResponse {
   out_dir: string;
   runs: Run[];
   manifest: string[];
+  report_path: string;
 }
 
 export interface AbResponse {
@@ -87,4 +88,12 @@ export function openHtmlInTab(html: string, title = "report"): void {
   const w = window.open(url, `_blank`, "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
   if (w) w.document.title = title;
+}
+
+/** Fetch a generated run-viewer report (by its backend path) and open it in a tab. */
+export async function openReportInTab(reportPath: string): Promise<void> {
+  const res = await fetch(`/api/batch/report?path=${encodeURIComponent(reportPath)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const html = await res.text();
+  openHtmlInTab(html, "Run Viewer Report");
 }

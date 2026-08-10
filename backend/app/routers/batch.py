@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import os
 import tempfile
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from app.services.batch_runner import run_batch
 from app.services.paired_ab_diff import (
     pair_by_start_date, compute_deltas, verdict, render_html, render_json,
 )
+from app.services.run_viewer_generator import REPORTS_DIR
 from app.services.strategy_loader import load_strategy_from_path
 
 router = APIRouter(prefix="/batch", tags=["Batch Backtest"])
@@ -47,6 +50,16 @@ async def batch_run(req: RunRequest):
     result = run_batch(strategy, req.params, req.end_date, req.n,
                        capital=req.capital, seed=req.seed, out_dir=out_dir)
     return {"out_dir": result["out_dir"], "runs": result["runs"], "manifest": result["manifest"]}
+
+
+@router.get("/report")
+async def get_report(path: str):
+    """Serve a generated run-viewer HTML report (guarded to the reports dir)."""
+    real = os.path.realpath(path)
+    allowed = os.path.realpath(REPORTS_DIR)
+    if not real.startswith(allowed) or not real.endswith(".html") or not os.path.exists(real):
+        raise HTTPException(status_code=404, detail="report not found")
+    return HTMLResponse(open(real, encoding="utf-8").read())
 
 
 @router.post("/ab")

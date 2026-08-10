@@ -5,6 +5,7 @@ import {
   runAb,
   deployPaper,
   openHtmlInTab,
+  openReportInTab,
   type BatchRunResponse,
 } from "../../lib/batch";
 
@@ -23,6 +24,19 @@ function parseParams(text: string): Record<string, unknown> {
 
 function stemFromPath(path: string): string {
   return path.split("/").pop()?.replace(/\.py$/, "") ?? path;
+}
+
+function num(s: Record<string, unknown> | null, key: string): number | null {
+  const v = s?.[key];
+  return typeof v === "number" ? v : null;
+}
+
+function fmtPct(v: number | null): string {
+  return v == null ? "—" : `${v.toFixed(1)}%`;
+}
+
+function fmtNum(v: number | null, digits = 2): string {
+  return v == null ? "—" : v.toFixed(digits);
 }
 
 export default function StrategyLab() {
@@ -231,11 +245,61 @@ export default function StrategyLab() {
             </div>
 
             {message && <div className="text-sm text-emerald-400">{message}</div>}
+
             {batchResult && (
-              <div className="text-xs text-zinc-500">
-                Last batch: {batchResult.runs.filter((r) => r.status === "ok").length} OK /{" "}
-                {batchResult.runs.length} windows · out_dir{" "}
-                <code className="px-1 bg-zinc-800">{batchResult.out_dir}</code>
+              <div className="rounded-xl border border-zinc-800 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm font-semibold">📊 Batch Results</div>
+                  <button
+                    type="button"
+                    onClick={() => void openReportInTab(batchResult.report_path)}
+                    className="px-3 py-1.5 rounded-md text-xs font-semibold"
+                    style={{ background: "#10b981", color: "#000" }}
+                  >
+                    Open Full Report
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="text-zinc-500 text-left">
+                        <th className="py-1 pr-3">Start</th>
+                        <th className="py-1 pr-3">Status</th>
+                        <th className="py-1 pr-3">Return</th>
+                        <th className="py-1 pr-3">Sharpe</th>
+                        <th className="py-1 pr-3">Max DD</th>
+                        <th className="py-1 pr-3">Win %</th>
+                        <th className="py-1">Trades</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {batchResult.runs.map((r) => {
+                        const ret = num(r.summary, "total_return_pct");
+                        return (
+                          <tr key={r.start_date} className="border-t border-zinc-800">
+                            <td className="py-1.5 pr-3">{r.start_date}</td>
+                            <td className="py-1.5 pr-3">
+                              <span style={{ color: r.status === "ok" ? "#10b981" : "#ef4444" }}>
+                                {r.status}
+                              </span>
+                            </td>
+                            <td className="py-1.5 pr-3" style={{ color: (ret ?? 0) >= 0 ? "#10b981" : "#ef4444" }}>
+                              {fmtPct(ret)}
+                            </td>
+                            <td className="py-1.5 pr-3">{fmtNum(num(r.summary, "sharpe_ratio"))}</td>
+                            <td className="py-1.5 pr-3">{fmtPct(num(r.summary, "max_drawdown_pct"))}</td>
+                            <td className="py-1.5 pr-3">{fmtPct(num(r.summary, "win_rate"))}</td>
+                            <td className="py-1.5">{num(r.summary, "total_trades") ?? "—"}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="text-xs text-zinc-500">
+                  {batchResult.runs.filter((r) => r.status === "ok").length} OK /{" "}
+                  {batchResult.runs.length} windows · manifest pinned ({batchResult.manifest.length} dates)
+                </div>
               </div>
             )}
           </div>
