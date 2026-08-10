@@ -258,6 +258,41 @@ def _build_detail_row(exp: Dict[str, Any]) -> str:
     avg_win = k.get("avg_winner", 0) or 0
     avg_loss = k.get("avg_loser", 0) or 0
 
+    # ── Full trade ledger ─────────────────────────────────────────────
+    trades = exp.get("trades", []) or []
+    ledger_rows = ""
+    for t in trades:
+        ledger_rows += (
+            "<tr>"
+            f"<td>{_escape_html(t.get('ticker', ''))}</td>"
+            f"<td>{_escape_html(t.get('side', ''))}</td>"
+            f"<td>{_escape_html(t.get('entry_date', '') or '—')}</td>"
+            f"<td>{_escape_html(t.get('exit_date', '') or '—')}</td>"
+            f"<td>{t.get('entry_price') if t.get('entry_price') is not None else '—'}</td>"
+            f"<td>{t.get('exit_price') if t.get('exit_price') is not None else '—'}</td>"
+            f"<td>{t.get('return_pct') if t.get('return_pct') is not None else '—'}</td>"
+            f"<td>{t.get('pnl_dollars') if t.get('pnl_dollars') is not None else '—'}</td>"
+            f"<td>{_escape_html(t.get('exit_reason', '') or '—')}</td>"
+            f"<td>{_escape_html(t.get('entry_reason', '') or '—')}</td>"
+            "</tr>"
+        )
+    if ledger_rows:
+        ledger_html = (
+            '<div class="detail-card detail-wide">'
+            '<div class="detail-title">📋 Trade Ledger</div>'
+            '<div style="overflow-x:auto;"><table class="ledger-table"><thead><tr>'
+            "<th>Ticker</th><th>Side</th><th>Entry</th><th>Exit</th>"
+            "<th>Entry $</th><th>Exit $</th><th>Return %</th><th>P&L $</th>"
+            "<th>Exit Reason</th><th>Entry Reason</th>"
+            "</tr></thead><tbody>" + ledger_rows + "</tbody></table></div></div>"
+        )
+    else:
+        ledger_html = (
+            '<div class="detail-card detail-wide">'
+            '<div class="detail-title">📋 Trade Ledger</div>'
+            '<p>No trades</p></div>'
+        )
+
     return f"""
         <div class="detail-grid">
             <div class="detail-card">
@@ -289,7 +324,8 @@ def _build_detail_row(exp: Dict[str, Any]) -> str:
                 <div class="detail-title">📋 Exit Reasons</div>
                 {exit_html}
             </div>
-        </div>"""
+        </div>
+        {ledger_html}"""
 
 
 def generate_run_viewer(
@@ -381,6 +417,9 @@ def generate_run_viewer(
   .exit-name {{ flex: 1; color: #94a3b8; }}
   .exit-count {{ width: 100px; color: #64748b; }}
   .exit-pnl {{ width: 120px; text-align: right; }}
+  .ledger-table {{ width: 100%; border-collapse: collapse; font-size: 0.72rem; }}
+  .ledger-table th, .ledger-table td {{ border: 1px solid #1e293b; padding: 3px 8px; text-align: left; white-space: nowrap; }}
+  .ledger-table th {{ background: #0f172a; color: #94a3b8; }}
   .summary {{ display: flex; gap: 24px; margin-bottom: 16px; flex-wrap: wrap; }}
   .summary-item {{ background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 12px 20px; text-align: center; }}
   .summary-value {{ font-size: 1.3rem; font-weight: 700; }}
