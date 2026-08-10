@@ -13,7 +13,7 @@ const pageTitles: Record<string, string> = {
   "/quantgen": "QuantGen Strategy Builder",
   "/markov": "Markov Chain Trader",
   "/coach": "Trade Coach",
-  "/strategy-lab": "AI Strategy Builder",
+  "/strategy-lab": "Strategy Lab",
   "/terminal": "AI Terminal",
   "/hypotheses": "Hypothesis Backlog",
 };
