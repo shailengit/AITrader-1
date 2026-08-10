@@ -357,3 +357,41 @@ Key rules:
 - `TAKE_PROFIT` must be enabled (e.g. 0.30) — setting to 999.0 means winners never get locked in
 - `TIME_STOP_DAYS` must be reasonable (e.g. 60-120) — setting to 9999 means stale positions held forever
 - `MIN_HOLD_DAYS` should be >= 7 to prevent excessive churn
+
+## Closed-Loop Batch Experimentation (single-workflow Strategy Lab)
+
+The app is consolidated around **one loop**, driven by Claude Code from the in-app
+AI Terminal (see `.claude/skills/strategy-crafter`):
+
+```
+ideate → Claude Code writes a Strategy subclass in backend/app/services/strategies/
+       → harness verifies it → Strategy Lab gallery shows the verdict
+       → Run Batch (N random start dates → yesterday, pinned in date-manifest.json)
+       → performance-ledger.json + run-viewer HTML (full trade ledger: what/when/why)
+       → Claude Code reads the ledger, edits params.json
+       → Re-run the SAME manifest dates → paired A/B diff (honest verdict)
+       → Deploy to Paper (UI button) → live Alpaca paper trades → Coach review
+```
+
+**Key pieces (backend):**
+- `app/services/parameterized_strategy.py` — `ParameterizedStrategy(strategy, params)`
+  overrides RotationConfig + `max_holdings`/`sizing_pcts` from a params dict; no code edits.
+- `app/services/date_manifest.py` — seeded generator; a supplied manifest is used
+  VERBATIM (this is what makes batch B apples-to-apples with batch A).
+- `app/services/batch_runner.py` — `run_batch(strategy, params, end_date, n, manifest, ...)`
+  fans out N isolated backtests and writes `performance-ledger.json`.
+- `app/services/paired_ab_diff.py` — pairs two batches by start date, computes per-window
+  deltas, returns `IMPROVED`/`NO_IMPROVEMENT`, and skips windows that errored.
+- `app/services/strategy_loader.py` — `load_strategy_from_path(path)` resolves a Strategy
+  subclass from a `.py` path (mirrors the harness + alpaca_runner).
+- `app/routers/batch.py` — `POST /api/batch/run` and `POST /api/batch/ab` (accept `strategy_path`).
+- `app/routers/deploy.py` — `POST /api/deploy/paper` registers a strategy via `deployments_registry`.
+
+**Trade ledger:** the backtest adapter already records full per-trade data (entry/exit date,
+prices, shares, `exit_reason`, pnl) plus the new `entry_reason` (rank at buy). The run-viewer
+report renders a complete sortable trade ledger per run.
+
+**Frontend:** `/strategy-lab` is the single workflow page (harness gallery + Run Batch + A/B
++ Deploy). Navigation is 4 surfaces: Command Center, Strategy Lab, AI Terminal (floating), Coach.
+
+**Sample:** `cd backend && ./venv/bin/python scripts/run_ab_experiment.py` (needs a live DB).
