@@ -112,7 +112,7 @@ class DailyGoldenCrossRotation(Strategy):
             vol_ma50 = volume.rolling(50).mean()
 
             # 14-day rolling volatility
-            returns = close.pct_change(fill_method="pad")  # explicit pad = old default, silences deprecation
+            returns = close.pct_change(fill_method=None)  # None = no NA fill; identical for clean price series
             vol_14 = returns.rolling(14).std()
 
             # Check for golden cross on the most recent trading day
@@ -341,7 +341,7 @@ class DailyGoldenCrossRotation(Strategy):
             ema20 = close.ewm(span=20, adjust=False).mean()
             ema200 = close.rolling(window=200).mean()
             vol_ma50 = volume.rolling(50).mean()
-            returns = close.pct_change(fill_method="pad")  # explicit pad = old default, silences deprecation
+            returns = close.pct_change(fill_method=None)  # None = no NA fill; identical for clean price series
             vol_14 = returns.rolling(14).std()
 
             # Build price cache
