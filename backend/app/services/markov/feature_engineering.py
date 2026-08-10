@@ -139,7 +139,7 @@ def compute_etf_features(etf_ticker: str, start_date: str, end_date: str) -> Opt
         return None
 
     close = df['Close']
-    returns = close.pct_change().dropna()
+    returns = close.pct_change(fill_method="pad").dropna()
 
     features = pd.DataFrame(index=close.index)
     features['log_return_20d'] = compute_log_returns(close, 20)
@@ -175,7 +175,7 @@ def compute_ticker_features(ticker: str, start_date: str, end_date: str,
 
     close = df_daily['Close']
     volume = df_daily['Volume']
-    returns = close.pct_change().dropna()
+    returns = close.pct_change(fill_method="pad").dropna()
 
     # Load 1-minute data for microstructure (optional)
     df_1m = DataService.get_ohlcv_data(ticker, start_date, end_date, frequency="minute")

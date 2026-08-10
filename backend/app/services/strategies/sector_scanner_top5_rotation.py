@@ -97,7 +97,7 @@ class SectorScannerTop5Rotation(Strategy):
         valid = idx >= 0
         j = np.clip(idx[valid], 0, len(close) - 1)
         perf3m[valid] = close[valid] / close[j] - 1.0
-        returns = pd.Series(close).pct_change()
+        returns = pd.Series(close).pct_change(fill_method="pad")
         vol14 = returns.rolling(14).std().to_numpy()
         return perf3m, vol14
 

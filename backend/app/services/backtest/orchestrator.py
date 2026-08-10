@@ -144,7 +144,7 @@ def _compute_vols(bars_by_ticker: Dict[str, pd.DataFrame], tickers: List[str]) -
         if bars is None or bars.empty or len(bars) < 21:
             out.append(0.0)   # signals sizing to fail loud downstream
             continue
-        rets = bars["Close"].pct_change().dropna().tail(20)
+        rets = bars["Close"].pct_change(fill_method="pad").dropna().tail(20)
         out.append(float(rets.std()) if len(rets) > 1 else 0.0)
     return out
 

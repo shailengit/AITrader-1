@@ -282,4 +282,4 @@ class PortfolioTracker:
             index=pd.DatetimeIndex(dates),
             dtype=float
         )
-        return values.pct_change().dropna()
+        return values.pct_change(fill_method="pad").dropna()
