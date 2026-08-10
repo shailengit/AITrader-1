@@ -1,24 +1,21 @@
 from __future__ import annotations
 
-import importlib
 import tempfile
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.services.batch_runner import run_batch
 from app.services.paired_ab_diff import (
     pair_by_start_date, compute_deltas, verdict, render_html, render_json,
 )
+from app.services.strategy_loader import load_strategy_from_path
 
 router = APIRouter(prefix="/batch", tags=["Batch Backtest"])
 
-_ALLOWED_PREFIX = "app.services.strategies."
-
 
 class RunRequest(BaseModel):
-    strategy_module: str
-    class_name: str
+    strategy_path: str
     params: Dict[str, Any] = {}
     n: int = 100
     end_date: str
@@ -28,8 +25,7 @@ class RunRequest(BaseModel):
 
 
 class AbRequest(BaseModel):
-    strategy_module: str
-    class_name: str
+    strategy_path: str
     params_a: Dict[str, Any]
     params_b: Dict[str, Any]
     manifest: List[str]
@@ -37,17 +33,16 @@ class AbRequest(BaseModel):
     capital: float = 100_000.0
 
 
-def load_strategy(strategy_module: str, class_name: str):
-    if not strategy_module.startswith(_ALLOWED_PREFIX) or ".." in strategy_module:
-        raise ValueError("strategy_module must live under app.services.strategies")
-    mod = importlib.import_module(strategy_module)
-    cls = getattr(mod, class_name)
-    return cls()
+def load_strategy(strategy_path: str):
+    strategy = load_strategy_from_path(strategy_path)
+    if strategy is None:
+        raise HTTPException(status_code=404, detail=f"no Strategy subclass found at {strategy_path}")
+    return strategy
 
 
 @router.post("/run")
 async def batch_run(req: RunRequest):
-    strategy = load_strategy(req.strategy_module, req.class_name)
+    strategy = load_strategy(req.strategy_path)
     out_dir = req.out_dir or tempfile.mkdtemp(prefix="tc_batch_")
     result = run_batch(strategy, req.params, req.end_date, req.n,
                        capital=req.capital, seed=req.seed, out_dir=out_dir)
@@ -56,7 +51,7 @@ async def batch_run(req: RunRequest):
 
 @router.post("/ab")
 async def batch_ab(req: AbRequest):
-    strategy = load_strategy(req.strategy_module, req.class_name)
+    strategy = load_strategy(req.strategy_path)
     a = run_batch(strategy, req.params_a, req.end_date, len(req.manifest),
                   capital=req.capital, manifest=req.manifest, out_dir=tempfile.mkdtemp(prefix="tc_ab_a_"))
     b = run_batch(strategy, req.params_b, req.end_date, len(req.manifest),
