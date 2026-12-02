@@ -11,6 +11,37 @@ from sqlalchemy.orm import Session
 
 from app.models.strategy_lab import StrategySession
 
+# Name of the reusable placeholder session used by strategy_class_path mode.
+# strategy_experiments.session_id and strategy_deployments.session_id are NOT
+# NULL FKs to strategy_sessions.id, but strategy_class_path mode has no real
+# session (the caller passes the placeholder '_'). We lazily create one
+# placeholder row and reuse it so those INSERTs satisfy the FK.
+PLACEHOLDER_SESSION_NAME = "(strategy class batch)"
+
+
+def get_or_create_placeholder_session(db: Session) -> StrategySession:
+    """Return a reusable placeholder session for strategy_class_path mode.
+
+    Without a real session row, every experiment/deployment INSERT fails with
+    a ForeignKeyViolation (session_id not present in strategy_sessions), so the
+    batch never persists and the UI polls an empty DB forever. This lazily
+    creates a single placeholder row and reuses it across batches.
+    """
+    placeholder = db.query(StrategySession).filter(
+        StrategySession.name == PLACEHOLDER_SESSION_NAME
+    ).first()
+    if placeholder is not None:
+        return placeholder
+    placeholder = StrategySession(
+        name=PLACEHOLDER_SESSION_NAME,
+        prompt="",
+        model_id="strategy-class",
+    )
+    db.add(placeholder)
+    db.commit()
+    db.refresh(placeholder)
+    return placeholder
+
 
 def create_session(
     db: Session,

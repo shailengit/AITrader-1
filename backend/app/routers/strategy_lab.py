@@ -265,12 +265,78 @@ class DeleteStrategyRequest(BaseModel):
     path: str = Field(..., description="Path to the strategy file to delete (e.g. 'backend/app/services/strategies/my_strategy.py')")
 
 
+def _undeploy_strategy_class(class_file_path: str) -> bool:
+    """Deactivate every deployment pointing at a strategy file.
+
+    Handles BOTH deployment systems so deleting a strategy never leaves a live
+    deployment pointing at a deleted file (which would break the runner):
+      - strategy_lab.StrategyDeployment: the active flag shown in the Library
+      - deployments registry (app.models.deployment.Deployment): the row the
+        Alpaca runner loads via get_active_deployment()
+
+    Older deployments stored the file path RELATIVE to the repo root
+    (e.g. "backend/app/services/strategies/x.py"), while newer ones store an
+    ABSOLUTE path. We match on either form so both are deactivated.
+    Returns True if any active deployment was deactivated.
+    """
+    from sqlalchemy import text as sa_text
+    from sqlalchemy import or_
+    from app.db.database import SessionLocal
+    from app.models.deployment import Deployment, DeploymentStatus
+
+    repo_root = Path(__file__).resolve().parent.parent.parent.parent
+    try:
+        relative_path = str(Path(class_file_path).resolve().relative_to(repo_root.resolve()))
+    except ValueError:
+        relative_path = class_file_path
+
+    with SessionLocal() as db:
+        deactivated = False
+        # 1) Strategy-lab deployment (Library "live" badge)
+        from app.models.strategy_lab import StrategyDeployment
+        active_sl = (
+            db.query(StrategyDeployment)
+            .filter(
+                or_(
+                    StrategyDeployment.class_file_path == class_file_path,
+                    StrategyDeployment.class_file_path == relative_path,
+                ),
+                StrategyDeployment.is_active == True,
+            )
+            .all()
+        )
+        for d in active_sl:
+            d.is_active = False
+            d.rolled_back_at = sa_text("now()")
+            deactivated = True
+        # 2) Registry deployment (Alpaca runner)
+        active_reg = (
+            db.query(Deployment)
+            .filter(
+                or_(
+                    Deployment.strategy_path == class_file_path,
+                    Deployment.strategy_path == relative_path,
+                ),
+                Deployment.status == DeploymentStatus.active,
+            )
+            .all()
+        )
+        for d in active_reg:
+            d.status = DeploymentStatus.retired
+            deactivated = True
+        if deactivated:
+            db.commit()
+        return deactivated
+
+
 @router.post("/strategy-classes/delete", status_code=200)
 def delete_strategy_class(body: DeleteStrategyRequest):
     """Delete a strategy file and its meta file from the strategies directory.
 
     Only deletes files under backend/app/services/strategies/ for safety.
     Does NOT delete files from the standalone strategies/ directory.
+    If the strategy is currently deployed, it is undeployed first so no live
+    deployment is left pointing at a missing file.
     """
     repo_root = Path(__file__).resolve().parent.parent.parent.parent
     full_path = repo_root / body.path
@@ -285,6 +351,9 @@ def delete_strategy_class(body: DeleteStrategyRequest):
     if not full_path.exists():
         raise HTTPException(status_code=404, detail=f"Strategy file not found: {full_path}")
 
+    # Undeploy first so we never leave a live deployment pointing at a deleted file.
+    was_active = _undeploy_strategy_class(str(full_path))
+
     # Delete the .py file
     full_path.unlink()
     # Delete the .meta.json sidecar if it exists
@@ -292,7 +361,7 @@ def delete_strategy_class(body: DeleteStrategyRequest):
     if meta_path.exists():
         meta_path.unlink()
 
-    return {"deleted": str(full_path), "name": full_path.stem}
+    return {"deleted": str(full_path), "name": full_path.stem, "undeployed": was_active}
 
 
 # ── Experiment endpoints (Phase 3) ────────────────────────────────────────
@@ -322,6 +391,7 @@ class ExperimentRow(BaseModel):
     status: str
     error_message: Optional[str] = None
     kpis: Optional[Dict[str, Any]] = None
+    report_html_path: Optional[str] = None
     started_at: Optional[str] = None
     completed_at: Optional[str] = None
 
@@ -424,6 +494,40 @@ def batch_stats(
     """Summary statistics for a batch (mean Sharpe, top 3, worst 3)."""
     from app.services.strategy_lab_experiments import get_batch_stats
     return BatchStats(**get_batch_stats(db, batch_id))
+
+
+@router.get("/sessions/{session_id}/batches/{batch_id}/report")
+def get_batch_report(
+    session_id: str,
+    batch_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    """Return the run-viewer report URL for a batch, or 404 if not ready.
+
+    The report is generated once after all runs complete, so this returns 404
+    until then. The frontend polls it after the batch finishes.
+    """
+    from app.services.strategy_lab_experiments import list_experiments
+    sid = uuid.UUID(session_id) if session_id != '_' else None
+    rows = list_experiments(db, session_id=sid, batch_id=batch_id, limit=1)
+    for r in rows:
+        if r.report_html_path:
+            return {"report_url": r.report_html_path}
+    raise HTTPException(status_code=404, detail="report not ready")
+
+
+@router.get("/reports/{filename}")
+def get_report(filename: str):
+    """Serve a generated run-viewer report HTML file."""
+    from fastapi.responses import FileResponse
+    repo_root = Path(__file__).resolve().parent.parent.parent.parent
+    reports_dir = repo_root / "docs" / "reports"
+    # Guard against path traversal — only serve the basename.
+    safe = Path(filename).name
+    full_path = reports_dir / safe
+    if not full_path.exists():
+        raise HTTPException(status_code=404, detail="report not found")
+    return FileResponse(full_path, media_type="text/html")
 
 
 @router.get("/experiments/{experiment_id}/equity-curve")
@@ -616,8 +720,14 @@ def deploy(
         active.is_active = False
         active.rolled_back_at = sa_text("now()")
 
-    # Use a random UUID for placeholder '_' session_id
-    deploy_session_id = uuid.uuid4() if session_id == '_' else uuid.UUID(session_id)
+    # strategy_deployments.session_id is a NOT NULL FK to strategy_sessions.id,
+    # so for the placeholder '_' we must use a real session row (a random UUID
+    # would violate the FK and the deploy would 500).
+    if session_id == '_':
+        from app.services.strategy_lab_session import get_or_create_placeholder_session
+        deploy_session_id = get_or_create_placeholder_session(db).id
+    else:
+        deploy_session_id = uuid.UUID(session_id)
     deployment = StrategyDeployment(
         session_id=deploy_session_id,
         experiment_id=body.experiment_id,

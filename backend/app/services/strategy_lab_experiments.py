@@ -87,6 +87,22 @@ def list_experiments(
     return q.order_by(StrategyExperiment.started_at.desc()).limit(limit).all()
 
 
+def set_batch_report_path(db: Session, batch_id: uuid.UUID, report_html_path: str) -> None:
+    """Stamp the run-viewer report URL onto every experiment in a batch.
+
+    The report is generated once after all runs complete, so we backfill the
+    path onto the already-persisted rows. The frontend reads it to surface the
+    report in the Backtest tab.
+    """
+    db.query(StrategyExperiment).filter(
+        StrategyExperiment.batch_id == batch_id
+    ).update(
+        {StrategyExperiment.report_html_path: report_html_path},
+        synchronize_session=False,
+    )
+    db.commit()
+
+
 def get_batch_stats(db: Session, batch_id: uuid.UUID) -> Dict[str, Any]:
     """Compute summary statistics for a completed batch.
 

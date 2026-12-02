@@ -71,6 +71,7 @@ export interface ExperimentRow {
   status: string;
   error_message: string | null;
   kpis: Record<string, any> | null;
+  report_html_path: string | null;
   started_at: string | null;
   completed_at: string | null;
 }
@@ -227,6 +228,9 @@ export const strategyLabApi = {
 
   getBatchStats: (id: string, batchId: string) =>
     getJson<BatchStats>(`${base}/sessions/${id}/batches/${batchId}/stats`),
+
+  getBatchReport: (id: string, batchId: string) =>
+    getJson<{ report_url: string }>(`${base}/sessions/${id}/batches/${batchId}/report`),
 
   getEquityCurve: (experimentId: string) =>
     getJson<{ equity_curve: Array<{ date: string; value: number }> }>(

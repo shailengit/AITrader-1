@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Play, RotateCcw, AlertCircle, TrendingUp, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
+import { Play, RotateCcw, AlertCircle, TrendingUp, ArrowUpDown, ArrowUp, ArrowDown, FileText } from "lucide-react";
 import {
   strategyLabApi,
   type ExperimentRow,
@@ -82,6 +82,7 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
   const [selectedWinner, setSelectedWinner] = useState<string | null>(null);
   const [equityExperimentId, setEquityExperimentId] = useState<string | null>(null);
   const [winnerMetric, setWinnerMetric] = useState<WinnerMetric>("bear");
+  const [reportUrl, setReportUrl] = useState<string | null>(null);
   const winnerMetricRef = useRef<WinnerMetric>("bear");
   const hasAutoPicked = useRef(false);
 
@@ -115,6 +116,7 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
       setBatchId(r.batch_id);
       setExperiments([]);
       setSelectedWinner(null);
+      setReportUrl(null);
       setProgress({ completed: 0, total: nRuns, failed: 0 });
       hasAutoPicked.current = false;
       saveBatchState(r.batch_id, strategyClassPath, nRuns, endDate, startDateMin, startDateMax);
@@ -123,6 +125,12 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
 
   useEffect(() => {
     if (!batchId) return;
+    // Track the first poll for THIS batch. If the batch is already complete on
+    // the first poll (i.e. we resumed a finished batch after navigating away),
+    // we must NOT auto-advance to Deploy — otherwise the user can never get
+    // back to the Backtest tab to review the results. Only auto-advance when
+    // the batch completes while the user is actually watching it run.
+    let isFirstPoll = true;
     const poll = async () => {
       try {
         const rows = await strategyLabApi.listBatchExperiments("_", batchId);
@@ -132,12 +140,14 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
         setProgress({ completed, total: nRuns, failed });
         if (completed + failed >= nRuns) {
           if (pollRef.current) clearInterval(pollRef.current);
-          // Auto-select the default winner once the batch completes.
-          if (!hasAutoPicked.current) {
+          // Auto-select the default winner once the batch completes — unless
+          // the batch was already complete when we mounted (first poll).
+          if (!isFirstPoll && !hasAutoPicked.current) {
             hasAutoPicked.current = true;
             pickBest(rows, winnerMetricRef.current);
           }
         }
+        isFirstPoll = false;
       } catch {
         // ignore transient poll errors
       }
@@ -151,6 +161,25 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
 
   const isRunning = !!batchId && progress.completed + progress.failed < nRuns;
   const isDone = !!batchId && !isRunning;
+
+  // Once the batch finishes, poll for the run-viewer report URL and surface it
+  // in the Backtest tab. The report is generated after all runs persist, so it
+  // may lag the completion signal by a poll or two.
+  useEffect(() => {
+    if (!batchId || !isDone || reportUrl) return;
+    let cancelled = false;
+    const pollReport = async () => {
+      try {
+        const { report_url } = await strategyLabApi.getBatchReport("_", batchId);
+        if (!cancelled) setReportUrl(report_url);
+      } catch {
+        // report not ready yet — keep polling
+      }
+    };
+    pollReport();
+    const iv = setInterval(pollReport, 2000);
+    return () => { cancelled = true; clearInterval(iv); };
+  }, [batchId, isDone, reportUrl]);
 
   return (
     <>
@@ -299,11 +328,43 @@ export function StepBacktest({ strategyClassPath, onWinnerPicked }: StepBacktest
               </div>
             )}
 
+            {isDone && !reportUrl && (
+              <div className="slab-panel" style={{ maxWidth: 1280, marginTop: 16 }}>
+                <div style={{ padding: 16, display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="slab-mono slab-mono--sm slab-mono--dim">Generating run-viewer report…</span>
+                </div>
+              </div>
+            )}
+
+            {reportUrl && (
+              <div className="slab-panel" style={{ maxWidth: 1280, marginTop: 16 }}>
+                <div className="slab-panel__head">
+                  <span className="slab-eyebrow slab-eyebrow--gold">
+                    <FileText size={11} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                    Run Viewer Report
+                  </span>
+                  <a
+                    href={reportUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="slab-btn slab-btn--xs slab-btn--ghost"
+                  >
+                    Open in new tab
+                  </a>
+                </div>
+                <iframe
+                  src={reportUrl}
+                  title="Run Viewer Report"
+                  style={{ width: "100%", height: 600, border: "none", background: "#0a0a0f" }}
+                />
+              </div>
+            )}
+
             {isDone && (
               <div style={{ maxWidth: 1280, marginTop: 24, display: "flex", gap: 12 }}>
                 <button
                   type="button"
-                  onClick={() => { clearBatchState(); setBatchId(null); }}
+                  onClick={() => { clearBatchState(); setBatchId(null); setReportUrl(null); }}
                   className="slab-btn"
                 >
                   <RotateCcw size={11} />

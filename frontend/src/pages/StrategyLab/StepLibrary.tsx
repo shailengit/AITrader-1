@@ -34,7 +34,7 @@ type SortDir = "asc" | "desc";
 export function StepLibrary({ onSelectStrategy }: StepLibraryProps) {
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ path: string; deployed: boolean } | null>(null);
   const qc = useQueryClient();
 
   const { data: classes, isLoading } = useQuery({
@@ -146,8 +146,8 @@ export function StepLibrary({ onSelectStrategy }: StepLibraryProps) {
                       key={c.path}
                       entry={c}
                       onBacktest={() => onSelectStrategy(c.path)}
-                      onDelete={() => setConfirmDelete(c.path)}
-                      isDeleting={deleteMut.isPending && confirmDelete === c.path}
+                      onDelete={() => setConfirmDelete({ path: c.path, deployed: c.deployed })}
+                      isDeleting={deleteMut.isPending && confirmDelete?.path === c.path}
                     />
                   ))}
                 </tbody>
@@ -175,16 +175,29 @@ export function StepLibrary({ onSelectStrategy }: StepLibraryProps) {
               </div>
               <div className="slab-panel__body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <p className="slab-prose">
-                  Delete <span className="slab-mono" style={{ color: "var(--slab-gold)" }}>{confirmDelete.split("/").pop()}</span>?
+                  Delete <span className="slab-mono" style={{ color: "var(--slab-gold)" }}>{confirmDelete.path.split("/").pop()}</span>?
                   This will remove the strategy file and its performance data.
                 </p>
+                {confirmDelete.deployed && (
+                  <div
+                    style={{
+                      padding: "10px 12px", borderRadius: 8, fontSize: 13, lineHeight: 1.5,
+                      border: "1px solid var(--slab-amber)",
+                      backgroundColor: "color-mix(in srgb, var(--slab-amber) 12%, transparent)",
+                      color: "var(--slab-amber)",
+                    }}
+                  >
+                    ⚠ This strategy is currently <strong>live</strong>. Deleting it will
+                    undeploy it (stop live trading) before removing the file.
+                  </div>
+                )}
                 <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
                   <button type="button" onClick={() => setConfirmDelete(null)} className="slab-btn">
                     Cancel
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteMut.mutate(confirmDelete)}
+                    onClick={() => deleteMut.mutate(confirmDelete.path)}
                     disabled={deleteMut.isPending}
                     className="slab-btn"
                     style={{ borderColor: "var(--slab-rose)", color: "var(--slab-rose)" }}
@@ -292,7 +305,8 @@ function StrategyRow({ entry, onBacktest, onDelete, isDeleting }: {
           title="Delete this strategy"
           style={{ borderColor: "var(--slab-rose)", color: "var(--slab-rose)" }}
         >
-          <Trash2 size={10} />
+          <Trash2 size={10} style={{ verticalAlign: "middle", marginRight: 4 }} />
+          {isDeleting ? "Deleting…" : "Delete"}
         </button>
       </td>
     </tr>

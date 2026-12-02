@@ -63,6 +63,8 @@ class ExperimentBatch:
     started_at: str = field(default_factory=lambda: datetime.now().isoformat())
     is_done: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
+    # URL path of the generated run-viewer report (set once the batch finishes)
+    report_url: str = ""
 
 
 # In-memory store of running batches (one entry per batch_id)
@@ -440,8 +442,18 @@ def run_batch(
     )
     _RUNNING_BATCHES[batch_id] = batch
 
-    # Resolve session_id for DB storage (use a random UUID for placeholder '_')
-    _db_session_id = uuid.UUID(session_id) if session_id != '_' else uuid.uuid4()
+    # Resolve session_id for DB storage. strategy_experiments.session_id is a
+    # NOT NULL FK to strategy_sessions.id, so for the placeholder '_' we must
+    # use a real session row — a random UUID would violate the FK and every
+    # experiment INSERT would silently fail (batch never persists, UI shows
+    # "Running" forever even though the report is generated).
+    if session_id != '_':
+        _db_session_id = uuid.UUID(session_id)
+    else:
+        from app.db.database import SessionLocal
+        from app.services.strategy_lab_session import get_or_create_placeholder_session
+        with SessionLocal() as db:
+            _db_session_id = get_or_create_placeholder_session(db).id
 
     def _persist_event(event: Dict[str, Any]):
         """Persist one run's result to the DB. Called from worker threads."""
@@ -594,6 +606,19 @@ def _generate_batch_report(batch: ExperimentBatch, results: List[Dict[str, Any]]
         batch_id=batch.batch_id,
         session_id=batch.session_id,
     )
+
+    # Persist the report URL on the batch's experiments so the frontend can
+    # surface it in the Backtest tab (and survive a backend restart). The URL
+    # is served by the /strategy-lab/reports/{filename} endpoint.
+    try:
+        from app.db.database import SessionLocal
+        from app.services.strategy_lab_experiments import set_batch_report_path
+        report_url = f"/api/strategy-lab/reports/{Path(report_path).name}"
+        with SessionLocal() as db:
+            set_batch_report_path(db, uuid.UUID(batch.batch_id), report_url)
+        batch.report_url = report_url
+    except Exception as e:
+        logger.exception("Failed to persist batch report path: %s", e)
 
     # Log the report path prominently with a clickable terminal hyperlink
     # OSC 8 escape sequence for clickable links in modern terminals
